@@ -24,11 +24,20 @@ struct ConfettiRepresentable: UIViewRepresentable {
                     self.isPresented = false
                 }
             }
+        } else {
+            uiView.stopConfetti()
         }
+    }
+
+    static func dismantleUIView(_ uiView: ConfettiUIView, coordinator: ()) {
+        uiView.stopConfetti()
     }
 }
 
 class ConfettiUIView: UIView {
+    private(set) var isAnimating = false
+    private var cleanupWorkItem: DispatchWorkItem?
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
@@ -118,11 +127,36 @@ class ConfettiUIView: UIView {
     }
 
     func startConfetti(completion: @escaping () -> Void) {
+        guard !isAnimating else {
+            return
+        }
+
+        isAnimating = true
+        cleanupWorkItem?.cancel()
         setupConfetti()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            self.layer.sublayers?.removeAll(where: { $0 is CAEmitterLayer })
+
+        let cleanupWorkItem = DispatchWorkItem { [weak self] in
+            guard let self else {
+                return
+            }
+
+            self.stopConfetti()
             completion()
         }
+
+        self.cleanupWorkItem = cleanupWorkItem
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + 5,
+            execute: cleanupWorkItem
+        )
+    }
+
+    func stopConfetti() {
+        cleanupWorkItem?.cancel()
+        cleanupWorkItem = nil
+        layer.sublayers?.removeAll(where: { $0 is CAEmitterLayer })
+        layer.removeAllAnimations()
+        isAnimating = false
     }
 
     private func setupConfetti() {
